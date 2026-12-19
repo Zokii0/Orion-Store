@@ -31,6 +31,10 @@ android {
         }
     }
     buildTypes {
+        // Test builds install next to the real app: another package name, so another data folder and no signature clash
+        debug {
+            applicationIdSuffix = ".test"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
