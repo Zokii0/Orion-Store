@@ -1044,7 +1044,7 @@ fun sanitizeDownloadUrl(url: String?): String {
     return web(t) ?: web(ILLEGAL_URL_CHARS.replace(t) { m -> m.value.toByteArray(Charsets.UTF_8).joinToString("") { b -> "%%%02X".format(b.toInt() and 0xff) } }) ?: "#"
 }
 
-private val ILLEGAL_URL_CHARS = Regex("[^A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]")
+private val ILLEGAL_URL_CHARS = Regex("[^A-Za-z0-9\\-._~:/?#@!$&'()*+,;=%]")
 
 // region deep links
 object Share {

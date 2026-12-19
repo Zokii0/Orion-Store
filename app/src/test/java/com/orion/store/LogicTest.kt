@@ -3221,7 +3221,9 @@ class LogicTest {
         // LiteAPKs publishes "…/Photomath v8.48.0 (PREMIUM).apk" with the spaces as they are, while its older versions come encoded
         assertEquals("https://dl.example.dev/Photomath/Photomath%20v8.48.0%20(PREMIUM).apk#https://example.com/photomath.html",
             sanitizeDownloadUrl("https://dl.example.dev/Photomath/Photomath v8.48.0 (PREMIUM).apk#https://example.com/photomath.html"))
-        assertEquals("https://dl.example.dev/a/%C5%A1.apk", sanitizeDownloadUrl("https://dl.example.dev/a/š.apk"))
+        assertEquals("https://dl.example.dev/App%20%5Bmod%5D.apk", sanitizeDownloadUrl("https://dl.example.dev/App [mod].apk"))
+        // URI already accepts a non-ASCII letter, so that link is left as it is for the HTTP client to encode
+        assertEquals("https://dl.example.dev/a/š.apk", sanitizeDownloadUrl("https://dl.example.dev/a/š.apk"))
         // A link that is already valid, encoded or not, is returned untouched
         assertEquals("https://dl.example.dev/Photomath/Photomath%20v8.47.1%20%28Premium%29.apk?token=ab%3D", sanitizeDownloadUrl("https://dl.example.dev/Photomath/Photomath%20v8.47.1%20%28Premium%29.apk?token=ab%3D"))
         // What is not a web link stays rejected
