@@ -3215,6 +3215,8 @@ class LogicTest {
         val newer = AppItem(id = "chaka", name = "Chaka", availableVersions = listOf(opt("1.28.0", "v1.28.0", "2026-12-01T00:00:00Z")))
         val older = AppItem(id = "chaka", name = "Chaka", availableVersions = listOf(opt("1.27.0", "v1.27.0", "2026-09-01T00:00:00Z")))
         assertEquals("1.28.0", CatalogProcessor.preserveFresherStreams(older, newer).availableVersions.first().version)
+    }
+
     @Test fun aDownloadLinkWithRawSpacesIsStillADownloadLink() {
         // LiteAPKs publishes "…/Photomath v8.48.0 (PREMIUM).apk" with the spaces as they are, while its older versions come encoded
         assertEquals("https://dl.example.dev/Photomath/Photomath%20v8.48.0%20(PREMIUM).apk#https://example.com/photomath.html",
