@@ -2979,6 +2979,7 @@
     <string name="vm_downgrade_title">%1$s es anterior a la versión instalada</string>
     <string name="vm_downgrade_body">El APK descargado con código de versión %1$d es anterior al instalado en tu teléfono, %2$d. Android bloquea los retrocesos de versión si no desinstalas primero la app actual.</string>
     <string name="ai_provider_note_aimlapi">Modelos de chat de muchos laboratorios, una clave</string>
+    <string name="ai_provider_note_worldrouter">Claude, DeepSeek, GLM y más, una sola clave</string>
     <string name="apptracker_missing_package_name">Esta app no tiene un nombre de paquete válido, así que no se puede cambiar.</string>
     <string name="apptracker_restore_blocked_shizuku">Android bloqueó la restauración de %1$s con Shizuku. Reactívala en Ajustes del sistema o usa el modo Root.</string>
     <string name="detail_other_sources">Otras fuentes</string>
@@ -3104,4 +3105,11 @@
     <string name="community_open_wrapped">Abrir Orion Wrapped</string>
     <string name="about_preview_wrapped">Vista previa: Orion Wrapped</string>
     <string name="guide_wrapped_desc">Un resumen mensual en Material Expressive con el XP ganado, anuncios vistos, descargas, apps y cambios enviados e insignias desbloqueadas.</string>
+    <string name="common_download_queued">En espera de descarga</string>
+    <string name="settings_max_downloads">Descargas simultáneas</string>
+    <string name="settings_max_downloads_info">Cuenta cada descarga en Orion, no solo en Orbit. Las demás esperan su turno y empiezan solas. Menos a la vez mantiene Orion más fluido.</string>
+    <string name="settings_dock_layout">Estilo de dock</string>
+    <string name="settings_dock_layout_desc">Apilado asoma detrás</string>
+    <string name="settings_dock_layout_stacked">Apilado</string>
+    <string name="settings_dock_layout_flat">Plano</string>
 </resources>

@@ -103,11 +103,32 @@ private fun parseLongSegments(raw: String): List<Long> =
  * Tier 4 = bare / GA (`-release`, `-prod.01`, `-stable`), Tier 5 = post-release (`1.2.3a`, `-hotfix`, `_83`).
  */
 internal fun parseVersionSpec(v: String?): ParsedVersion? {
+    val raw = v.orEmpty()
+    parsedVersions[raw]?.let { return it.version }
+    val parsed = readVersionSpec(raw)
+    if (parsedVersions.size > 4096) parsedVersions.clear()
+    parsedVersions[raw] = CachedVersion(parsed)
+    return parsed
+}
+
+/** Sorting releases asks for the same version strings over and over, and reading one runs up to a dozen patterns. */
+private val parsedVersions = java.util.concurrent.ConcurrentHashMap<String, CachedVersion>()
+private class CachedVersion(val version: ParsedVersion?)
+
+private fun readVersionSpec(v: String): ParsedVersion? {
     val s = prenormalizeRawVersion(v)
     if (s.isEmpty()) return null
     SIMPLE_REV_R.matchEntire(s)?.let { m ->
         val n = m.groupValues[1].toLongOrNull() ?: return null
         return ParsedVersion(listOf(n), 4, 0, "", emptyList())
+    }
+    // An ISO date carrying a GA word ("2026-09-17-release") is the same build as the bare date: the release tag says
+    // 2026-09-17 while the APK's own versionName keeps the suffix, so they have to compare equal (#344).
+    Regex("""^(\d{4})-(\d{2})-(\d{2})[-_.](?:release|stable|final|prod|ga|official)$""", RegexOption.IGNORE_CASE).matchEntire(s)?.let { dm ->
+        val y = dm.groupValues[1].toLongOrNull() ?: return null
+        val mo = dm.groupValues[2].toLongOrNull() ?: return null
+        val d = dm.groupValues[3].toLongOrNull() ?: return null
+        return ParsedVersion(trimTrailingZeros(listOf(y, mo, d)), 4, 0, "", emptyList())
     }
     ISO_DATE_ONLY.matchEntire(s)?.let { dm ->
         val y = dm.groupValues[1].toLongOrNull() ?: return null
@@ -334,15 +355,8 @@ fun parseReleaseEpochMs(raw: String?): Long {
     val s = raw?.trim().orEmpty()
     if (s.isEmpty()) return 0L
     epochCache[s]?.let { return it }
-    val parsed = runCatching { java.time.Instant.parse(s).toEpochMilli() }
-        .recoverCatching { java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() }
-        .recoverCatching {
-            java.time.LocalDate.parse(s.take(10))
-                .atStartOfDay(java.time.ZoneOffset.UTC)
-                .toInstant()
-                .toEpochMilli()
-        }
-        .getOrDefault(0L)
+    val parsed = IsoTime.parseMillis(s)
+
     if (epochCache.size > 512) epochCache.clear()
     epochCache[s] = parsed
     return parsed
@@ -841,6 +855,17 @@ fun matchesPcOs(app: AppItem, os: String): Boolean {
     }
 }
 
+/** Several catalog entries can list one package (forks that kept the original application id, or builds of one app). The sync
+ *  records the installed copy for one of them. For every other entry the phone's copy is somebody else's, so its page must not
+ *  call it installed or offer an update from the other app's version. */
+fun packageHeldByAnotherEntry(app: AppItem, s: Settings, catalog: List<AppItem>): Boolean {
+    fun recorded(id: String) = !s.installedVersions[id].isNullOrEmpty()
+    if (recorded(app.id) || Orbit.owns(app.id)) return false
+    val key = normalizePackageName(s.resolvedPackageNames[app.id] ?: app.packageName)
+    if (key.isEmpty()) return false
+    return catalog.any { o -> o.id != app.id && recorded(o.id) && normalizePackageName(s.resolvedPackageNames[o.id] ?: o.packageName) == key }
+}
+
 fun pkgInfoForApp(app: AppItem, s: Settings, installedPkgs: Map<String, PkgInfo>): PkgInfo? {
     val candPkg = normalizePackageName(s.resolvedPackageNames[app.id] ?: app.packageName)
     return if (candPkg.isNotEmpty()) installedPkgs[candPkg] else null
@@ -1013,8 +1038,13 @@ fun isActionableInstallFailure(msg: String): Boolean = listOf(
 fun sanitizeDownloadUrl(url: String?): String {
     val t = url?.trim().orEmpty()
     if (t.isEmpty()) return "#"
-    return runCatching { URI(t).takeIf { it.scheme?.lowercase() in setOf("http", "https") && !it.host.isNullOrEmpty() }?.let { t } }.getOrNull() ?: "#"
+    fun web(s: String) = runCatching { URI(s).takeIf { it.scheme?.lowercase() in setOf("http", "https") && !it.host.isNullOrEmpty() }?.let { s } }.getOrNull()
+    // Some hosts publish file links with raw spaces ("…/Photomath v8.48.0 (PREMIUM).apk"), which URI rejects: the link is then
+    // read again with only the characters a URL cannot hold percent-encoded, and everything else stays as it was.
+    return web(t) ?: web(ILLEGAL_URL_CHARS.replace(t) { m -> m.value.toByteArray(Charsets.UTF_8).joinToString("") { b -> "%%%02X".format(b.toInt() and 0xff) } }) ?: "#"
 }
+
+private val ILLEGAL_URL_CHARS = Regex("[^A-Za-z0-9\\-._~:/?#@!$&'()*+,;=%]")
 
 // region deep links
 object Share {
@@ -1238,9 +1268,9 @@ private fun baseVariantArchLabel(v: AppVariant): String {
     if (variantFormFactor(v) == FormFactor.TV) return "TV"
     val raw = v.name.ifBlank { v.url.substringBefore('?').substringBefore('#').substringAfterLast('/') }
     val arch = if (v.name.isNotBlank()) {
-        CatalogProcessor.determineArch(v.name)
-    } else if (raw.isNotBlank() && ("." in raw || CatalogProcessor.determineArch(raw) != "Universal")) {
-        CatalogProcessor.determineArch(raw)
+        CatalogProcessor.determineArch(v.name, v.product)
+    } else if (raw.isNotBlank() && ("." in raw || CatalogProcessor.determineArch(raw, v.product) != "Universal")) {
+        CatalogProcessor.determineArch(raw, v.product)
     } else {
         v.arch
     }
@@ -1316,7 +1346,9 @@ private val WATCH_BUILD_CAMEL = Regex("""[a-z]Wear(?:$|[^A-Za-z])""")
 
 /** Which kind of device a build is made for, judged from its file name only ("AudifyTV-1.9.6.apk" is TV, "AudifyWear" is a watch). */
 fun variantFormFactor(v: AppVariant): FormFactor {
-    val n = v.name.ifBlank { v.url.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/') }
+    val full = v.name.ifBlank { v.url.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/') }
+    // The app's own name is not a build marker: "OwnTV-Mobile-v1.1.2.apk" is a phone build of an app called OwnTV Mobile
+    val n = v.product.split(' ').filter { it.isNotEmpty() }.fold(full) { acc, w -> acc.replace(w, "", ignoreCase = true) }
     return when {
         TV_BUILD_WORD.containsMatchIn(n) || TV_BUILD_CAMEL.containsMatchIn(n) -> FormFactor.TV
         WATCH_BUILD_WORD.containsMatchIn(n) || WATCH_BUILD_CAMEL.containsMatchIn(n) -> FormFactor.WATCH
@@ -1985,6 +2017,14 @@ val ICON_PATHS = listOf("fastlane/metadata/android/en-US/images/icon.png", "meta
     "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", "app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp", "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
     "app/src/main/res/mipmap-xxhdpi/ic_launcher.png", "app/src/main/res/mipmap-xxhdpi/ic_launcher.webp", "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
     "fastlane/metadata/android/en-GB/images/icon.png")
+/** Icon links to try for a repo, in order: the store metadata icon (F-Droid/fastlane), then the chosen module's launcher mipmaps
+ *  (largest first, PNG before WebP at each size), then the remaining known paths. The first one that answers is used, so a
+ *  launcher WebP never beats an icon the project published for stores. */
+fun iconCandidates(module: String? = null): List<String> {
+    val store = ICON_PATHS.filter { it.endsWith("/images/icon.png") }
+    val own = module?.let { m -> listOf("xxxhdpi", "xxhdpi", "xhdpi").flatMap { d -> listOf("png", "webp").map { e -> "$m/src/main/res/mipmap-$d/ic_launcher.$e" } } }.orEmpty()
+    return (store + own + ICON_PATHS).distinct()
+}
 /** Folders of store screenshots in F-Droid/fastlane metadata. */
 val SCREENSHOT_DIRS = listOf("fastlane/metadata/android/en-US/images/phoneScreenshots", "metadata/en-US/images/phoneScreenshots", "fastlane/metadata/android/en-GB/images/phoneScreenshots")
 

@@ -15,8 +15,8 @@ android {
         applicationId = "com.orion.store"
         minSdk = 24
         targetSdk = 35
-        versionCode = 56
-        versionName = "3.5.8"
+        versionCode = 57
+        versionName = "3.5.9-beta.1"
         // Phones and TVs are ARM; the x86 builds of the native libraries only served emulators
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -31,6 +31,10 @@ android {
         }
     }
     buildTypes {
+        // Test builds install next to the real app: another package name, so another data folder and no signature clash
+        debug {
+            applicationIdSuffix = ".test"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
